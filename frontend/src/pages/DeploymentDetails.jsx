@@ -139,6 +139,17 @@ export default function DeploymentDetails() {
             <p className="mt-2 text-sm text-slate-500">
               Project ID: {deployment.project_id}
             </p>
+
+            {deployment.service_url && (
+              <a
+                href={deployment.service_url}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 inline-flex text-sm font-semibold text-indigo-600 hover:underline"
+              >
+                Open Cloud Run service ↗
+              </a>
+            )}
           </div>
 
           <div
