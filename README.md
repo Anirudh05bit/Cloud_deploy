@@ -55,11 +55,12 @@ Configure the following GitHub repository settings:
 - `DATABASE_URL`: SQLAlchemy-compatible PostgreSQL URL for a managed database reachable from Cloud Run, e.g. Cloud SQL using a supported connection strategy.
 - `GITHUB_TOKEN`: GitHub fine-grained token with Contents: Read for private repositories (optional for public-only use; create the Secret Manager secret if using the workflow unchanged).
 
-### Actions variable
+### Actions variables
 
 - `GCP_REGION`: Cloud Run region; defaults to `asia-south1`.
+- `GCP_RUNTIME_SERVICE_ACCOUNT`: optional email of the runtime service account to attach to `clouddeploy-api`. If omitted, Cloud Run uses its default service identity; grant that identity the worker permissions below.
 
-Create Secret Manager secrets named `DATABASE_URL` and `GITHUB_TOKEN` and grant the Cloud Run runtime service account permission to access them. The deployer identity must also be allowed to attach the runtime service account.
+Create the `DATABASE_URL` Secret Manager secret and grant the Cloud Run runtime service account permission to access it. If private repositories are needed, also create a `GITHUB_TOKEN` secret; the workflow attaches it automatically when present. The backend runtime identity needs `roles/run.admin`, `roles/cloudbuild.builds.editor`, and `roles/iam.serviceAccountUser` so it can launch Cloud Run deployments and Cloud Build. The CI deployer identity must also be allowed to attach the runtime service account.
 
 For production, use Cloud SQL (or another managed PostgreSQL service) and configure network connectivity / Cloud SQL integration for the backend service. Do not use the Compose database container as a production database.
 
