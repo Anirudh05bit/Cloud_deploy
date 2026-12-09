@@ -38,7 +38,7 @@ The CloudDeploy backend must run with a Google Cloud service account that can:
 - submit Cloud Build builds (`roles/cloudbuild.builds.editor`)
 - act as the runtime service account used by deployed services (`roles/iam.serviceAccountUser`)
 
-Attach that service account as the Cloud Run runtime identity for the `clouddeploy-api` service. This is preferred over storing a long-lived service-account key. For local Docker deployments, you may instead set `GCP_SERVICE_ACCOUNT_JSON` to a one-line service account JSON key. Set `GCP_PROJECT_ID` and optionally `GCP_REGION` (default `asia-south1`).
+Attach that service account as the Cloud Run runtime identity for the `clouddeploy-api` service. This is preferred over storing a long-lived service-account key. For local Docker deployments, you may instead set `GCP_SERVICE_ACCOUNT_JSON` to a one-line service account JSON key. Set `GCP_PROJECT_ID` and optionally `GCP_REGION` (default `asia-south1`). Set `CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT` to the service account that each connected project should run as; if omitted, Cloud Run uses its default service identity. The CloudDeploy backend identity must have `roles/iam.serviceAccountUser` on that target runtime service account.
 
 For private GitHub repositories, configure a fine-grained `GITHUB_TOKEN` with repository Contents: Read permission. Public repositories can be inspected without it.
 
@@ -58,7 +58,7 @@ Configure the following GitHub repository settings:
 ### Actions variables
 
 - `GCP_REGION`: Cloud Run region; defaults to `asia-south1`.
-- `GCP_RUNTIME_SERVICE_ACCOUNT`: optional email of the runtime service account to attach to `clouddeploy-api`. If omitted, Cloud Run uses its default service identity; grant that identity the worker permissions below.
+- `GCP_RUNTIME_SERVICE_ACCOUNT`: optional email of the service account attached to `clouddeploy-api` and passed to the deployment worker as the target service identity. If omitted, Cloud Run uses its default service identity; grant that identity the worker permissions below.
 
 Create the `DATABASE_URL` Secret Manager secret and grant the Cloud Run runtime service account permission to access it. If private repositories are needed, also create a `GITHUB_TOKEN` secret; the workflow attaches it automatically when present. The backend runtime identity needs `roles/run.admin`, `roles/cloudbuild.builds.editor`, and `roles/iam.serviceAccountUser` so it can launch Cloud Run deployments and Cloud Build. The CI deployer identity must also be allowed to attach the runtime service account.
 
