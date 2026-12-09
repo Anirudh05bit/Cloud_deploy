@@ -26,7 +26,7 @@ services:
       CLOUD_RUN_ALLOW_UNAUTHENTICATED: ${CLOUD_RUN_ALLOW_UNAUTHENTICATED:-true}
       DEPLOYMENT_TIMEOUT_SECONDS: ${DEPLOYMENT_TIMEOUT_SECONDS:-1800}
     ports:
-      - "8000:8000"
+      - "8000:8080"
     depends_on:
       db:
         condition: service_healthy
@@ -35,8 +35,10 @@ services:
   frontend:
     build:
       context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
     ports:
-      - "8080:80"
+      - "8080:8080"
     depends_on:
       - backend
     restart: unless-stopped
