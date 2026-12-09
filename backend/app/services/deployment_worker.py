@@ -141,6 +141,8 @@ def process_deployment(deployment_id: int):
                 deploy_command.append("--allow-unauthenticated")
             else:
                 deploy_command.append("--no-allow-unauthenticated")
+            if settings.CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT:
+                deploy_command.extend(["--service-account", settings.CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT])
 
             deployment.status = "DEPLOYING"
             db.commit()
