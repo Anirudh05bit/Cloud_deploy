@@ -1,6 +1,5 @@
-
 fastapi
-uvicorn
+uvicorn[standard]
 sqlalchemy
 psycopg[binary]
 python-dotenv
