@@ -158,15 +158,22 @@ def process_deployment(deployment_id: int):
             deployment.status = "HEALTH_CHECK"
             db.commit()
 
-            ready = run_command(
+            ready_output = run_command(
                 ["gcloud", "run", "services", "describe", service_name,
                  "--project", settings.GCP_PROJECT_ID, "--region", project.region or settings.GCP_REGION,
-                 "--format=value(status.conditions[?type=Ready].status)"],
+                 "--format=json"],
                 timeout=60,
                 env=env,
             )
-            if ready.strip().lower() != "true":
-                raise RuntimeError(f"Cloud Run service did not become Ready (status: {ready or 'unknown'}).")
+            service_details = json.loads(ready_output)
+            ready_condition = next(
+                (condition for condition in service_details.get("status", {}).get("conditions", [])
+                 if condition.get("type") == "Ready"),
+                {},
+            )
+            if ready_condition.get("status") != "True":
+                reason = ready_condition.get("message") or ready_condition.get("reason") or "unknown"
+                raise RuntimeError(f"Cloud Run service did not become Ready: {reason}")
             if service_url and settings.CLOUD_RUN_ALLOW_UNAUTHENTICATED:
                 health = httpx.get(service_url, timeout=30.0, follow_redirects=True)
                 add_log(db, deployment_id, "HEALTH_CHECK", f"HTTP {health.status_code} from {service_url}.")
