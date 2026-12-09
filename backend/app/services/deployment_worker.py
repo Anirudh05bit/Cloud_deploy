@@ -56,9 +56,7 @@ def process_deployment(deployment_id: int):
             raise RuntimeError("The project for this deployment no longer exists.")
         if not settings.GCP_PROJECT_ID:
             raise RuntimeError("GCP_PROJECT_ID is not configured on the CloudDeploy backend.")
-        if not settings.GCP_SERVICE_ACCOUNT_JSON:
-            raise RuntimeError("GCP_SERVICE_ACCOUNT_JSON is not configured. Add a service account key with Cloud Run and Cloud Build permissions.")
-
+        
         owner, repo = parse_github_url(project.repository_url)
         headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
         if settings.GITHUB_TOKEN:
@@ -107,20 +105,27 @@ def process_deployment(deployment_id: int):
             db.commit()
             add_log(db, deployment_id, "BUILD", f"Source downloaded at commit {commit_sha[:12]}. Starting Cloud Build via gcloud run deploy --source.")
 
-            credentials = json.loads(settings.GCP_SERVICE_ACCOUNT_JSON)
-            credential_file = root / "gcp-service-account.json"
-            credential_file.write_text(json.dumps(credentials), encoding="utf-8")
-            credential_file.chmod(0o600)
-            credential_path = str(credential_file)
-
             env = os.environ.copy()
             env["CLOUDSDK_CORE_DISABLE_PROMPTS"] = "1"
-            auth_output = run_command(
-                ["gcloud", "auth", "activate-service-account", "--key-file", credential_path, "--project", settings.GCP_PROJECT_ID],
-                timeout=120,
-                env=env,
-            )
-            add_log(db, deployment_id, "AUTH", "Authenticated to Google Cloud using the configured service account.")
+            if settings.GCP_SERVICE_ACCOUNT_JSON:
+                credentials = json.loads(settings.GCP_SERVICE_ACCOUNT_JSON)
+                credential_file = root / "gcp-service-account.json"
+                credential_file.write_text(json.dumps(credentials), encoding="utf-8")
+                credential_file.chmod(0o600)
+                credential_path = str(credential_file)
+                run_command(
+                    ["gcloud", "auth", "activate-service-account", "--key-file", credential_path, "--project", settings.GCP_PROJECT_ID],
+                    timeout=120,
+                    env=env,
+                )
+                add_log(db, deployment_id, "AUTH", "Authenticated using the configured service account key.")
+            else:
+                run_command(
+                    ["gcloud", "config", "set", "project", settings.GCP_PROJECT_ID],
+                    timeout=60,
+                    env=env,
+                )
+                add_log(db, deployment_id, "AUTH", "Using the Cloud Run backend service identity (Application Default Credentials).")
 
             service_name = f"clouddeploy-{project.id}-{deployment.id}"
             deploy_command = [
@@ -153,12 +158,21 @@ def process_deployment(deployment_id: int):
             deployment.status = "HEALTH_CHECK"
             db.commit()
 
-            if service_url:
+            ready = run_command(
+                ["gcloud", "run", "services", "describe", service_name,
+                 "--project", settings.GCP_PROJECT_ID, "--region", project.region or settings.GCP_REGION,
+                 "--format=value(status.conditions[?type=Ready].status)"],
+                timeout=60,
+                env=env,
+            )
+            if ready.strip().lower() != "true":
+                raise RuntimeError(f"Cloud Run service did not become Ready (status: {ready or 'unknown'}).")
+            if service_url and settings.CLOUD_RUN_ALLOW_UNAUTHENTICATED:
                 health = httpx.get(service_url, timeout=30.0, follow_redirects=True)
                 add_log(db, deployment_id, "HEALTH_CHECK", f"HTTP {health.status_code} from {service_url}.")
                 health.raise_for_status()
             else:
-                add_log(db, deployment_id, "HEALTH_CHECK", "Cloud Run reported success; service URL was not found in command output.")
+                add_log(db, deployment_id, "HEALTH_CHECK", "Cloud Run reports Ready. HTTP probe skipped because the service is private or its URL was not returned.")
 
             deployment.status = "SUCCESS"
             deployment.completed_at = datetime.utcnow()
